@@ -6,4 +6,6 @@ export function fiyat(x) { if (!Number.isFinite(x)) return "–"; const b = x >=
 export const tam = (x) => Math.round(x).toLocaleString("tr-TR");
 export const ondalik = (x, b = 1) => (Number.isFinite(x) ? sayi(x, b) : "–");
 export function para(x) { const [d, ad] = x >= 1e9 ? [1e9, "milyar"] : x >= 1e6 ? [1e6, "milyon"] : [1, ""]; return `${sayi(x / d, d === 1 ? 0 : 1)} ${ad} dolar`.replace("  ", " "); }
+// 52 -> "52'si", 48 -> "48'i"
+export function kaci(n) { const s = n % 100 === 0 ? (n ? "ü" : "ı") : n % 10 ? ["", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"][n % 10] : ["", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"][n / 10]; return `${n}'${s}`; }
 export const guvenli = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
