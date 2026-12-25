@@ -1,5 +1,5 @@
 // Her göstergenin şu anki durumunu tek cümleyle anlatır. Yalnızca olanı söyler, tahmin eklemez.
-import { OYLAR } from "./oylar.js"; import { yuzde, ondalik } from "./bicim.js";
+import { OYLAR, sureBul } from "./oylar.js"; import { yuzde, ondalik } from "./bicim.js";
 const ort = (n) => (y, v, s, i, d) => `Fiyat ${d === "1s" ? `${n} saatlik` : d === "1g" ? `${n} günlük` : `4 saatlik mumların ${n}'lik`} ortalamasının ${y ? "üstünde" : "altında"}.`;
 const CUMLE = {
   e20: ort(20), e50: ort(50), e200: ort(200),
@@ -22,19 +22,19 @@ const CUMLE = {
   alici24: (y, v) => `Son 24 saatte işlemleri çoğunlukla ${y ? "alıcılar" : "satıcılar"} başlatmış. Alıcı payı ${yuzde(v, 1)}.`,
 };
 export function yorumla(c) {
-  const { s1, s4, sg, i, j4, jg, m } = c.seri, gruplar = [];
+  const { s1, s4, sg, i, j4, jg, m } = c.seri, gruplar = [4, 10, 24].map((sure) => ({ sure, satirlar: [] }));
   OYLAR.forEach((o, n) => {
     const [s, k] = o.dilim === "1s" ? [{ ...s1, kapanis: m.c }, i] : o.dilim === "4s" ? [s4, j4] : [sg, jg], v = s[o.kol][k];
-    const satir = Number.isFinite(v) ? { ad: o.ad, yukari: c.oylar[n] === 1, cumle: CUMLE[o.kol](c.oylar[n] === 1, v, s, k, o.dilim) } : { ad: o.ad, yukari: null, cumle: "Bu saat için hesaplanamadı." };
-    if (gruplar.at(-1)?.ad !== o.grup) gruplar.push({ ad: o.grup, satirlar: [] }); gruplar.at(-1).satirlar.push(satir);
+    const ad = o.ad + (o.dilim === "4s" ? ", 4 saatlik grafik" : ""), satir = Number.isFinite(v) ? { id: o.id, ad, yukari: c.oylar[n] === 1, cumle: CUMLE[o.kol](c.oylar[n] === 1, v, s, k, o.dilim) } : { id: o.id, ad, yukari: null, cumle: "Bu saat için hesaplanamadı." };
+    gruplar.find((g) => g.sure === sureBul(o)).satirlar.push(satir);
   });
   return gruplar;
 }
-// Yön bildirmeyen, bu yüzden uyuma katılmayan bilgiler.
+// Yön bildirmeyen, bu yüzden oklara katılmayan bilgiler.
 export function yonsuz(c, piyasa, { fonlama, acik } = {}) {
   const { s1, i } = c.seri, y = [], adx = s1.adx[i], sk = s1.sikisma[i], h = s1.hacim[i], ek = (ad, cumle) => y.push({ ad, cumle });
   if (Number.isFinite(adx)) ek("ADX", `Trend gücü ${ondalik(adx, 0)}: ${adx >= 40 ? "çok güçlü bir trend var" : adx >= 25 ? "belirgin bir trend var" : adx >= 20 ? "trend zayıf" : "belirgin trend yok"}. Yönünü söylemez.`);
-  ek("ATR", `Fiyat saatte ortalama ${yuzde(c.atrOrani, 1)} oynuyor. Silinme riski buradan hesaplanır.`);
+  ek("ATR", `Fiyat saatte ortalama ${yuzde(c.atrOrani, 1)} oynuyor. Beklenen fiyat aralığı buradan hesaplanır.`);
   if (Number.isFinite(sk)) ek("Bant sıkışması", sk < 1 ? "Bollinger bantları daralmış, fiyat dar bir aralıkta." : "Bollinger bantları açık, fiyat geniş bir aralıkta.");
   if (Number.isFinite(h)) ek("Hacim", `Son saatin hacmi, son 20 saatin ortalamasının ${ondalik(h, 1)} katı.`);
   if (Number.isFinite(fonlama)) ek("Fonlama oranı", fonlama === 0 ? "Şu an sıfır." : `${yuzde(fonlama, 4)}: pozisyonu açık tutmak için ${fonlama > 0 ? "yükseliş tarafı düşüş tarafına" : "düşüş tarafı yükseliş tarafına"} ödüyor.`);
