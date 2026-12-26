@@ -13,6 +13,8 @@ export function oyVer(s1, i1, s4, i4, sg, ig) {
   return OYLAR.map(({ dilim, kol, sinir }) => { const [s, i] = dilim === "1s" ? [s1, i1] : dilim === "4s" ? [s4, i4] : [sg, ig]; return i >= 0 && s[kol][i] > sinir ? 1 : 0; });
 }
 // Hangi gösterge hangi süre için okunur: hızlı olanlar 4 saat, yavaş olanlar ve 4 saatlik grafik 10 saat. Günlük grafik (24) yalnızca "şu an" görünümüne girer.
+// 28 göstergenin en az bu kadarı yükseliş gösteriyorsa coin listenin üstüne çıkar ve işaretlenir.
+export const GUCLU = 25;
 const YAVAS = new Set(["1s_e50", "1s_e200", "1s_x50", "1s_macd", "1s_bulut", "1s_don"]);
 export const sureBul = (oy) => (oy.dilim === "1g" ? 24 : oy.dilim === "4s" || YAVAS.has(oy.id) ? 10 : 4);
 // sure verilmezse 28 göstergenin hepsi sayılır. yon: 1 yükseliş, -1 düşüş, 0 kararsız (oylar ortadan ikiye yakın bölünmüş).
