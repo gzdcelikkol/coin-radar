@@ -1,10 +1,11 @@
 // Binance'in herkese açık vadeli işlem verisi. Hesap, anahtar ya da işlem yok, yalnızca okur.
 import { SAAT } from "./gostergeler.js";
 const ADRES = "https://fapi.binance.com";
+export const COIN_SAYISI = 200;
 const SABIT = new Set(["USDC", "FDUSD", "TUSD", "USDP", "DAI", "BUSD", "USDE", "USD1", "XUSD", "BFUSD", "RLUSD", "USDS", "PYUSD", "EUR", "EURI", "AEUR"]);
 export class BinanceHatasi extends Error { constructor(tur, m) { super(m); this.tur = tur; } } // tur: ag | engel | sinir | istek
 
-export function binanceKur({ getir = (u, a) => fetch(u, a), bekle = (ms) => new Promise((r) => setTimeout(r, ms)), enCokIstek = 10 } = {}) {
+export function binanceKur({ getir = (u, a) => fetch(u, a), bekle = (ms) => new Promise((r) => setTimeout(r, ms)), enCokIstek = 20 } = {}) {
   let calisan = 0; const sira = [];
   const izin = () => new Promise((r) => { if (calisan < enCokIstek) { calisan++; r(); } else sira.push(r); });
   const birak = () => { const r = sira.shift(); if (r) r(); else calisan--; };
@@ -23,10 +24,10 @@ export function binanceKur({ getir = (u, a) => fetch(u, a), bekle = (ms) => new 
   }
   return {
     zaman: async () => (await iste("/fapi/v1/time")).serverTime,
-    async ilk50() {
+    async ilkCoinler(adet = COIN_SAYISI) {
       const [b, h] = await Promise.all([iste("/fapi/v1/exchangeInfo"), iste("/fapi/v1/ticker/24hr")]), v = new Map(h.map((x) => [x.symbol, Number(x.quoteVolume)]));
       return b.symbols.filter((s) => s.contractType === "PERPETUAL" && s.status === "TRADING" && s.quoteAsset === "USDT" && s.underlyingType === "COIN" && !SABIT.has(s.baseAsset) && v.has(s.symbol))
-        .sort((x, y) => v.get(y.symbol) - v.get(x.symbol)).slice(0, 50).map((s) => ({ sembol: s.symbol, ad: s.symbol.replace(/USDT$/, "") }));
+        .sort((x, y) => v.get(y.symbol) - v.get(x.symbol)).slice(0, adet).map((s) => ({ sembol: s.symbol, ad: s.symbol.replace(/USDT$/, "") }));
     },
     async mumlar(sembol, aralik, adet, { bas, simdi }) {
       const r = await iste(`/fapi/v1/klines?symbol=${encodeURIComponent(sembol)}&interval=${aralik}&limit=${adet}${bas ? `&startTime=${bas}` : ""}`), k = r.filter((x) => x[6] < simdi), al = (j) => k.map((x) => Number(x[j]));

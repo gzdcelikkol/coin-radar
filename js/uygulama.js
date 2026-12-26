@@ -1,13 +1,13 @@
 import { SAAT } from "./gostergeler.js"; import { KALDIRACLAR, uzaklik, silinmeBul, aralikBul } from "./olasilik.js"; import { gorunum } from "./oylar.js"; import { SURELER } from "./sonuc.js";
-import { binanceKur } from "./binance.js"; import { tara } from "./tarama.js"; import { karneKur } from "./karne.js"; import { tazelik, yeniSaatVar, hesapGerek } from "./tazelik.js";
+import { binanceKur, COIN_SAYISI } from "./binance.js"; import { saklayarak, telefonDeposu } from "./mumdepo.js"; import { ara } from "./arama.js"; import { tara } from "./tarama.js"; import { karneKur } from "./karne.js"; import { tazelik, yeniSaatVar, hesapGerek } from "./tazelik.js";
 import { yorumla, yonsuz } from "./yorumlar.js"; import { ciz, bul, KATMANLAR } from "./grafik.js"; import { yuzde, fiyat, tam, ondalik, para, kaci, guvenli } from "./bicim.js";
 
 const depo = { oku(k) { try { return localStorage.getItem(k); } catch { return null; } }, yaz(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
 const okuJson = (k, yoksa) => { try { return JSON.parse(depo.oku(k)) ?? yoksa; } catch { return yoksa; } };
-const sayfa = document.getElementById("sayfa"), api = binanceKur(), karne = karneKur(depo);
+const sayfa = document.getElementById("sayfa"), api = saklayarak(binanceKur(), telefonDeposu()), karne = karneKur(depo);
 const SIRALAR = ["hacim", "coin", "simdi", "4", "10"], ayar = { sira: "hacim", yildiz: [], katman: "bollinger", ayrinti: false, ...okuJson("coinradar.ayar", {}) };
 if (!SIRALAR.includes(ayar.sira)) ayar.sira = "hacim"; if (!Array.isArray(ayar.yildiz)) ayar.yildiz = []; if (!KATMANLAR[ayar.katman] || ayar.katman === "sade") ayar.katman = "bollinger";
-let tablo = null, sonuc = okuJson("coinradar.son", null), hata = null, mesgul = false, biten = [0, 50], saatFarki = 0, sonDeneme = 0, tekrar = 0, eskiGorunen = false, secili = null; const ek = new Map(), acikGrup = new Set();
+let tablo = null, sonuc = okuJson("coinradar.son", null), hata = null, mesgul = false, biten = [0, COIN_SAYISI], aranan = "", saatFarki = 0, sonDeneme = 0, tekrar = 0, eskiGorunen = false, secili = null; const ek = new Map(), acikGrup = new Set();
 if (!Array.isArray(sonuc?.coinler) || !sonuc.saat) sonuc = null;
 const simdi = () => Date.now() + saatFarki;
 const YON = { 1: ["art", "▲", "Yükseliş"], "-1": ["eks", "▼", "Düşüş"], 0: ["ikincil", "–", "Kararsız"] };
@@ -28,30 +28,42 @@ function durumlar() {
 const ilerle = () => (mesgul ? `<svg class="ilerle" role="img" aria-label="${biten[1]} coinin ${biten[0]} tanesi hesaplandı"><rect class="iz-zemin" width="100%" height="4" rx="2"/><rect class="dolu" width="${Math.max(2, (biten[0] / biten[1]) * 100).toFixed(0)}%" height="4" rx="2"/></svg>` : "");
 
 function sirali() {
-  const p = (sure) => (c) => { const g = gorunum(c.oylar, sure); return g.yukari / g.n; }, v = { simdi: p(null), 4: p(4), 10: p(10) }[ayar.sira], yil = new Set(ayar.yildiz), d = { tamam: 0, kisa: 1, hata: 2 };
+  const p = (sure) => (c) => { const g = gorunum(c.oylar, sure); return g.yukari / g.n; }, v = { simdi: p(null), 4: p(4), 10: p(10) }[ayar.sira], yil = new Set(ayar.yildiz), d = { tamam: 0, bekliyor: ayar.sira === "hacim" ? 0 : 1, kisa: 2, hata: 3 };
   return [...sonuc.coinler].map((c, i) => [c, i]).sort(([a, i], [b, j]) => yil.has(b.sembol) - yil.has(a.sembol) || d[a.durum] - d[b.durum] || (ayar.sira === "coin" ? a.ad.localeCompare(b.ad, "tr") : v && a.durum === "tamam" ? v(b) - v(a) : 0) || i - j).map(([c]) => c);
 }
 function satir(c) {
   const yil = ayar.yildiz.includes(c.sembol) ? "★ " : "", ad = guvenli(c.ad), bas = `<span class="coin"><b>${yil}${ad}</b>${Number.isFinite(c.fiyat) ? `<span class="ikincil">${fiyat(c.fiyat)}</span>${Number.isFinite(c.degisim) ? degisimYaz(c.degisim) : ""}` : ""}</span>`;
-  if (c.durum !== "tamam") return `<li><div class="satir izgara">${bas}<span class="ikincil kucuk">${c.durum === "kisa" ? "Geçmişi kısa, hesaplanamıyor" : "Verisi gelmedi"}</span></div></li>`;
+  if (c.durum !== "tamam") return `<li><div class="satir izgara">${bas}<span class="ikincil kucuk">${{ kisa: "Geçmişi kısa, hesaplanamıyor", bekliyor: "Hesaplanıyor" }[c.durum] ?? "Verisi gelmedi"}</span></div></li>`;
   const y = [null, ...SURELER].map((h) => gorunum(c.oylar, h).yon), et = `${ad}. Şu an ${YON[y[0]][2]}. Sonraki 4 saat ${YON[y[1]][2]}. Sonraki 10 saat ${YON[y[2]][2]}.`;
   return `<li><a class="satir izgara" href="#/coin/${encodeURIComponent(c.sembol)}" aria-label="${et}">${bas}${y.map((x) => okYaz(x)).join("")}</a></li>`;
 }
-function liste() {
-  const z = sonuc && tazelik(sonuc.saat, simdi()), b = (k, t) => `<button data-is="sira" data-deger="${k}" aria-pressed="${ayar.sira === k}">${t}</button>`;
+// Liste iki parça çizilir: arama kutusu arada yerinde kalır, yoksa her yenilemede klavye kapanır.
+const LISTE = `<div id="liste-ust"></div><form class="ara" role="search" hidden><input id="ara" type="search" placeholder="Coin ara, örneğin BTC" aria-label="Coin ara" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" data-is="temizle" hidden>Temizle</button></form><div id="liste-alt"></div>`;
+function listeCiz() {
+  if (!document.getElementById("liste-alt")) { sayfa.innerHTML = LISTE; document.getElementById("ara").value = aranan; }
+  document.getElementById("liste-ust").innerHTML = listeUst(); document.querySelector(".ara").hidden = !sonuc; listeAltCiz();
+}
+function listeAltCiz() { document.querySelector("[data-is=temizle]").hidden = !aranan; document.getElementById("liste-alt").innerHTML = listeAlt(); }
+function listeUst() {
+  const z = sonuc && tazelik(sonuc.saat, simdi());
   return `<header class="ust"><div class="ust-satir"><h1>Coin Radar</h1><button class="yenile" data-is="yenile"${mesgul ? " disabled" : ""}>${mesgul ? `${biten[0]} / ${biten[1]} coin` : "Yenile"}</button></div>
-    <p class="ikincil kucuk">${z ? `Saat ${z.metin} hesabı` : "İlk hesap yapılıyor"}</p>${ilerle()}</header>${durumlar()}
-    ${sonuc ? `<section class="bolum anlat"><p>Oklar, göstergelerin o süre için neyi gösterdiğini anlatır. ${tutma()}</p></section>
-    <section class="liste" aria-label="Coinler"><div class="izgara basliklar">${b("coin", "Coin")}${b("simdi", "Şu an")}${b("4", "Sonraki<br>4 saat")}${b("10", "Sonraki<br>10 saat")}</div><ul>${sirali().map(satir).join("")}</ul></section>
-    <div class="not"><p>Sıralama: ${ayar.sira === "hacim" ? "en çok işlem gören coin en üstte." : `${ayar.sira === "coin" ? "ada göre." : "yükseliş diyen göstergesi çok olan en üstte."} <button class="bag" data-is="sira" data-deger="hacim">İşlem hacmine göre sırala</button>`}</p></div>` : hata ? "" : `<p class="bos">50 coin hesaplanıyor. İlk açılışta yaklaşık 10 saniye sürer.</p>`}`;
+    <p class="ikincil kucuk">${z ? `Saat ${z.metin} hesabı` : "İlk hesap yapılıyor"}</p>${ilerle()}</header>${durumlar()}`;
+}
+function listeAlt() {
+  if (!sonuc) return hata ? "" : `<p class="bos">${COIN_SAYISI} coin hesaplanıyor. İlk açılış biraz uzun sürer, sonrakiler daha kısa.</p>`;
+  const b = (k, t) => `<button data-is="sira" data-deger="${k}" aria-pressed="${ayar.sira === k}">${t}</button>`, metin = aranan.trim(), satirlar = ara(sirali(), metin), hacim = ayar.sira === "hacim";
+  if (!satirlar.length) return `<p class="bos" role="status">İlk ${sonuc.coinler.length} coin içinde "${guvenli(metin)}" bulunamadı. Coinin Binance'teki kısa adını yazmayı dene, örneğin Bitcoin için BTC.</p>`;
+  return `${metin ? `<p class="gizli" role="status">${satirlar.length} coin bulundu</p>` : `<section class="bolum anlat"><p>Oklar, göstergelerin o süre için neyi gösterdiğini anlatır. ${tutma()}</p>${hacim ? "" : `<p class="ikincil">${ayar.sira === "coin" ? "Ada göre sıralı." : "Yükseliş diyen göstergesi çok olan üstte."} <button class="bag" data-is="sira" data-deger="hacim">İşlem hacmine göre sırala</button></p>`}</section>`}
+    <section class="liste" aria-label="Coinler"><div class="izgara basliklar">${b("coin", "Coin")}${b("simdi", "Şu an")}${b("4", "Sonraki<br>4 saat")}${b("10", "Sonraki<br>10 saat")}</div><ul>${satirlar.map(satir).join("")}</ul></section>
+    ${hacim && !metin ? `<div class="not"><p>Sıralama: en çok işlem gören coin en üstte.</p></div>` : ""}`;
 }
 
 function coinSayfasi(sembol) {
   const c = sonuc?.coinler.find((x) => x.sembol === sembol), geri = `<a class="geri" href="#/" data-is="geri"><svg viewBox="0 0 11 18" aria-hidden="true"><path d="M9 2 2 9l7 7"/></svg>Liste</a>`;
-  if (!c) return `<header class="ust">${geri}</header>${durumlar()}<p class="bos">${sonuc ? "Bu coin şu an ilk 50 içinde değil." : "Hesaplanıyor."}</p>`;
+  if (!c) return `<header class="ust">${geri}</header>${durumlar()}<p class="bos">${sonuc ? `Bu coin şu an ilk ${sonuc.coinler.length} içinde değil.` : "Hesaplanıyor."}</p>`;
   const y = ayar.yildiz.includes(sembol), ust = `<header class="ust"><div class="ust-satir">${geri}<button class="yildiz" data-is="yildiz" data-deger="${guvenli(sembol)}" aria-pressed="${y}" aria-label="${y ? "Üste sabitlemeyi kaldır" : "Listenin üstüne sabitle"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.4l-5.6 3 1.1-6.3L3 9.7l6.2-.9z"/></svg></button></div>
-    <div class="ust-satir"><h1>${guvenli(c.ad)}</h1><p><span class="rakam buyuk">${fiyat(c.fiyat)}</span></p></div><div class="ust-satir kucuk ikincil"><span>${tazelik(sonuc.saat, simdi()).metin} kapanışı, dolar</span><span>24 saatte ${Number.isFinite(c.degisim) ? degisimYaz(c.degisim) : "–"}</span></div></header>${durumlar()}`;
-  if (c.durum !== "tamam") return ust + `<p class="bos">${c.durum === "kisa" ? "Bu coin yeni listelenmiş. Göstergeler en az 250 saatlik geçmiş ister, o yüzden sayı yazılmıyor." : "Bu coinin verisi son denemede gelmedi."}</p>`;
+    <div class="ust-satir"><h1>${guvenli(c.ad)}</h1><p><span class="rakam buyuk">${fiyat(c.fiyat)}</span></p></div>${Number.isFinite(c.fiyat) ? `<div class="ust-satir kucuk ikincil"><span>${tazelik(sonuc.saat, simdi()).metin} kapanışı, dolar</span><span>24 saatte ${Number.isFinite(c.degisim) ? degisimYaz(c.degisim) : "–"}</span></div>` : ""}</header>${durumlar()}`;
+  if (c.durum !== "tamam") return ust + `<p class="bos">${c.durum === "kisa" ? "Bu coin yeni listelenmiş. Göstergeler en az 250 saatlik geçmiş ister, o yüzden sayı yazılmıyor." : c.durum === "bekliyor" ? "Bu coin hesaplanıyor, birazdan gelir." : "Bu coinin verisi son denemede gelmedi."}</p>`;
   const sr = c.seri, genel = gorunum(c.oylar), GRUP = { 4: "Sonraki 4 saat için bakılanlar", 10: "Sonraki 10 saat için bakılanlar", 24: "Günlük grafik" };
   const dagilim = (g) => (g.yukari === g.n || !g.yukari ? `${g.n} göstergenin hepsi ${g.yukari ? "yükseliş" : "düşüş"} gösteriyor.` : g.yon === -1 ? `${g.n} göstergeden ${kaci(g.n - g.yukari)} düşüş, ${kaci(g.yukari)} yükseliş gösteriyor.` : `${g.n} göstergeden ${kaci(g.yukari)} yükseliş, ${kaci(g.n - g.yukari)} düşüş gösteriyor.`);
   const sureSatiri = (h) => { const g = gorunum(c.oylar, h), a = aralikBul(tablo, h, c.fiyat, c.atrOrani); return `<div>${okYaz(g.yon, "iri")}<div><h2>Sonraki ${h} saat</h2><p>${dagilim(g)}</p>${a ? `<p class="aralik">${h} saat sonra beklenen fiyat <b class="rakam">${fiyat(a[0])}</b> ile <b class="rakam">${fiyat(a[1])}</b> arası.</p>` : ""}</div></div>`; };
@@ -85,7 +97,7 @@ let sonYol = null;
 function goster() {
   if (!tablo) return; eskiGorunen = eskiMi(); const yol = decodeURIComponent(location.hash.slice(2) || ""), coin = yol.startsWith("coin/") ? yol.slice(5) : null, sekme = coin ? "liste" : yol === "karne" ? "karne" : yol === "nasil" ? "nasil" : "liste";
   const odak = document.activeElement?.dataset?.is ? [document.activeElement.dataset.is, document.activeElement.dataset.deger] : null, y = yol === sonYol ? scrollY : yol === "" ? listeYeri : 0; if (yol !== sonYol) { secili = null; acikGrup.clear(); }
-  sayfa.innerHTML = coin ? coinSayfasi(coin) : sekme === "karne" ? karneSayfasi() : sekme === "nasil" ? nasilSayfasi() : liste();
+  if (!coin && sekme === "liste") listeCiz(); else sayfa.innerHTML = coin ? coinSayfasi(coin) : sekme === "karne" ? karneSayfasi() : nasilSayfasi();
   document.querySelectorAll(".sekmeler a").forEach((a) => (a.dataset.sekme === sekme ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   if (yol !== sonYol && sonYol !== null) sayfa.focus({ preventScroll: true }); else if (odak) [...sayfa.querySelectorAll(`[data-is="${odak[0]}"]`)].find((b) => b.dataset.deger === odak[1])?.focus({ preventScroll: true });
   sonYol = yol; scrollTo(0, y); grafik(); if (coin) ekBilgi(coin); for (const d of sayfa.querySelectorAll("details[data-grup]")) d.addEventListener("toggle", () => acikGrup[d.open ? "add" : "delete"](d.dataset.grup));
@@ -104,20 +116,25 @@ async function ekBilgi(sembol) { // fonlama ve açık pozisyon yalnızca coin sa
 }
 sayfa.addEventListener("click", (e) => {
   const b = e.target.closest("[data-is]"); if (!b) return; const { is, deger } = b.dataset;
-  if (is === "yenile") return void hesapla(); if (is === "geri") return;
+  if (is === "yenile") return void hesapla(); if (is === "geri") return; if (is === "temizle") { const k = document.getElementById("ara"); k.value = ""; k.focus(); return void araDegisti(""); }
   if (is === "yildiz") ayar.yildiz = ayar.yildiz.includes(deger) ? ayar.yildiz.filter((x) => x !== deger) : [...ayar.yildiz, deger]; else if (is === "ayrinti") ayar.ayrinti = !ayar.ayrinti; else ayar[is] = deger;
   depo.yaz("coinradar.ayar", JSON.stringify(ayar)); goster();
 });
+function araDegisti(metin) { // sonuçlar hep baştan görünsün: liste aşağı kaydırılmışsa arama kutusunun hizasına dönülür
+  aranan = metin; listeAltCiz(); const y = document.getElementById("liste-ust").offsetHeight; if (scrollY > y) scrollTo(0, y);
+}
+sayfa.addEventListener("input", (e) => { if (e.target.id === "ara") araDegisti(e.target.value); });
+sayfa.addEventListener("submit", (e) => { e.preventDefault(); document.activeElement?.blur(); }); // klavyedeki Ara tuşu klavyeyi kapatır
 for (const t of ["pointerdown", "pointermove"]) sayfa.addEventListener(t, (e) => { if (e.target.id !== "grafik" || (t === "pointermove" && e.pointerType === "mouse" && !e.buttons)) return; const s = seriAl(), i = s && bul(e.target, s, e.clientX - e.target.getBoundingClientRect().left); if (s && i !== secili) { secili = i; grafik(); } });
 addEventListener("hashchange", goster); let genislik = innerWidth; addEventListener("resize", () => { if (innerWidth !== genislik) { genislik = innerWidth; grafik(); } }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", grafik);
 
 async function hesapla() {
-  if (mesgul || !tablo) return; mesgul = true; biten = [0, 50]; sonDeneme = Date.now(); goster();
+  if (mesgul || !tablo) return; mesgul = true; biten = [0, COIN_SAYISI]; sonDeneme = Date.now(); goster();
   try {
-    let son = 0; const y = await tara({ api, ilerleme: (a, b) => { biten = [a, b]; if (sonYol === "" && Date.now() - son > 250) { son = Date.now(); const p = document.querySelector(".ilerle .dolu"), d = document.querySelector(".yenile"); if (p) p.setAttribute("width", `${Math.round((a / b) * 100)}%`); if (d) d.textContent = `${a} / ${b} coin`; } } });
+    let son = 0; const y = await tara({ api, ilerleme: (a, b) => { biten = [a, b]; if (sonYol === "" && Date.now() - son > 250) { son = Date.now(); const p = document.querySelector(".ilerle .dolu"), d = document.querySelector(".yenile"); if (p) p.setAttribute("width", `${Math.round((a / b) * 100)}%`); if (d) d.textContent = `${a} / ${b} coin`; } }, ilkHazir: (ilk) => { if (sonuc?.saat === ilk.saat && sonuc.coinler.some((c) => c.seri)) return; saatFarki = ilk.simdi - Date.now(); sonuc = ilk; hata = null; secili = null; ek.clear(); goster(); } });
     saatFarki = y.simdi - Date.now(); tekrar = y.saat === sonuc?.saat ? tekrar + 1 : 0; sonuc = y; hata = null; ek.clear(); secili = null;
     depo.yaz("coinradar.son", JSON.stringify({ ...y, coinler: y.coinler.map(({ seri, ...c }) => c) })); karne.kaydet(y, tablo);
-    karne.tamamla((s, bas, son) => { const m = y.coinler.find((c) => c.sembol === s)?.seri?.m; return m && m.t[0] <= bas && m.t.at(-1) >= son ? m : api.mumlar(s, "1h", 500, { bas, simdi: simdi() }); }, simdi()).then(() => { if (sonYol === "karne") goster(); });
+    karne.tamamla((s, bas, son) => { const m = y.coinler.find((c) => c.sembol === s)?.seri?.m; return m && m.t[0] <= bas && m.t.at(-1) >= son ? m : api.mumlar(s, "1h", 499, { bas, simdi: simdi() }); }, simdi()).then(() => { if (sonYol === "karne") goster(); });
   } catch (e) { hata = HATA[e?.tur] ? e.tur : "ic"; if (hata === "ic") console.error(e); }
   mesgul = false; goster();
 }
