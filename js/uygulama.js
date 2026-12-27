@@ -1,6 +1,6 @@
 import { SAAT } from "./gostergeler.js"; import { KALDIRACLAR, uzaklik, silinmeBul, aralikBul } from "./olasilik.js"; import { gorunum, GUCLU } from "./oylar.js"; import { SURELER } from "./sonuc.js";
-import { binanceKur, COIN_SAYISI } from "./binance.js"; import { saklayarak, telefonDeposu } from "./mumdepo.js"; import { ara } from "./arama.js"; import { dominansGetir, dominansYon, ESKI } from "./dominans.js"; import { tara } from "./tarama.js"; import { karneKur } from "./karne.js"; import { tazelik, yeniSaatVar, hesapGerek } from "./tazelik.js";
-import { yorumla, yonsuz } from "./yorumlar.js"; import { ciz, bul, KATMANLAR } from "./grafik.js"; import { yuzde, fiyat, tam, ondalik, para, kaci, guvenli } from "./bicim.js";
+import { binanceKur, COIN_SAYISI } from "./binance.js"; import { saklayarak, telefonDeposu } from "./mumdepo.js"; import { ara } from "./arama.js"; import { dominansGetir, dominansYon, totalYon, totalDegisim, ESKI } from "./dominans.js"; import { tara } from "./tarama.js"; import { karneKur } from "./karne.js"; import { tazelik, yeniSaatVar, hesapGerek } from "./tazelik.js";
+import { yorumla, yonsuz } from "./yorumlar.js"; import { ciz, bul, KATMANLAR } from "./grafik.js"; import { yuzde, fiyat, tam, ondalik, para, kisaPara, kaci, guvenli } from "./bicim.js";
 
 const depo = { oku(k) { try { return localStorage.getItem(k); } catch { return null; } }, yaz(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
 const okuJson = (k, yoksa) => { try { return JSON.parse(depo.oku(k)) ?? yoksa; } catch { return yoksa; } };
@@ -10,7 +10,7 @@ if (ayar.duzen !== 2) { ayar.sira = "simdi"; ayar.duzen = 2; } // 26 Aralık 202
 if (!SIRALAR.includes(ayar.sira)) ayar.sira = "simdi"; if (!Array.isArray(ayar.yildiz)) ayar.yildiz = []; if (!KATMANLAR[ayar.katman] || ayar.katman === "sade") ayar.katman = "bollinger";
 let tablo = null, sonuc = okuJson("coinradar.son", null), hata = null, mesgul = false, biten = [0, COIN_SAYISI], aranan = "", saatFarki = 0, sonDeneme = 0, tekrar = 0, eskiGorunen = false, secili = null; const ek = new Map(), acikGrup = new Set();
 if (!Array.isArray(sonuc?.coinler) || !sonuc.saat) sonuc = null;
-let dominans = okuJson("coinradar.dominans", null), dominansDeneme = 0; if (!dominans?.usdt?.simdi || !dominans.btc?.simdi || !dominans.zaman) dominans = null;
+let dominans = okuJson("coinradar.dominans", null), dominansDeneme = 0, enYeni = false; if (!dominans?.usdt?.simdi || !dominans.btc?.simdi || !dominans.total2?.simdi || !dominans.total3?.simdi || !dominans.zaman) dominans = null;
 const simdi = () => Date.now() + saatFarki;
 const YON = { 1: ["art", "▲", "Yükseliş"], "-1": ["eks", "▼", "Düşüş"], 0: ["ikincil", "–", "Kararsız"] };
 const okYaz = (yon, sinif = "") => { const [r, im, ad] = YON[yon]; return `<span class="ok ${r} ${sinif}"><span class="im" aria-hidden="true">${im}</span>${ad}</span>`; };
@@ -48,15 +48,16 @@ function listeCiz() {
 }
 function listeAltCiz() { document.querySelector("[data-is=temizle]").hidden = !aranan; document.getElementById("liste-alt").innerHTML = listeAlt(); }
 function listeUst() {
-  const z = sonuc && tazelik(sonuc.saat, simdi());
+  const z = sonuc && tazelik(sonuc.saat, simdi()), sira = sonuc && sonuc.saat + SAAT > simdi() ? tazelik(sonuc.saat + SAAT, simdi()).metin : null; // göstergeler saat başı değişir: Yenile'ye aynı saatte basınca bunun en yenisi olduğu söylenir
   return `<header class="ust"><div class="ust-satir"><h1>Coin Radar</h1><button class="yenile" data-is="yenile"${mesgul ? " disabled" : ""}>${mesgul ? `${biten[0]} / ${biten[1]} coin` : "Yenile"}</button></div>
-    <p class="ikincil kucuk">${z ? `Saat ${z.metin} hesabı` : "İlk hesap yapılıyor"}</p>${ilerle()}</header>${durumlar()}`;
+    <p class="ikincil kucuk">${!z ? "İlk hesap yapılıyor" : !sira ? `Son hesap ${z.metin}` : enYeni ? `En yenisi bu: ${z.metin} hesabı. Sıradaki ${sira}.` : `Son hesap ${z.metin}, sıradaki ${sira}`}</p>${ilerle()}</header>${durumlar()}`;
 }
 function dominansBolumu() {
   if (!dominans || simdi() - dominans.zaman > ESKI) return "";
   const t = tablo.dominans, satir = (ad, x, cumle) => { const y = dominansYon(x); return `<div class="gosterge"><b>${ad} ${yuzde(x.simdi / 100, 2)}</b><span class="yon">${{ 1: "▲ yükseliyor", "-1": "▼ düşüyor", 0: "– pek değişmedi" }[y]}</span><p>${y ? `Böyle günlerde ${cumle[y]}` : `24 saat önce ${yuzde(x.once / 100, 2)}.`}</p></div>`; };
-  return `<section class="bolum dominans" aria-label="Dominans">${satir("Dolar dominansı", dominans.usdt, { 1: `100 coinin ${n100(t.usdtArtarkenDusen.oran)} düşmüş.`, "-1": `100 coinin ${n100(t.usdtDuserkenYukselen.oran)} yükselmiş.` })}
+  return `<section class="bolum dominans" aria-label="Dominans ve toplam piyasa">${satir("Dolar dominansı", dominans.usdt, { 1: `100 coinin ${n100(t.usdtArtarkenDusen.oran)} düşmüş.`, "-1": `100 coinin ${n100(t.usdtDuserkenYukselen.oran)} yükselmiş.` })}
     ${satir("BTC dominansı", dominans.btc, { 1: `100 coinin ${n100(t.btcArtarkenKotu.oran)} BTC'den kötü gitmiş.`, "-1": `100 coinin ${n100(t.btcDuserkenIyi.oran)} BTC'den iyi gitmiş.` })}
+    ${[["TOTAL2", dominans.total2], ["TOTAL3", dominans.total3]].map(([ad, x]) => `<div class="gosterge total"><b>${ad} ${kisaPara(x.simdi)}</b><span class="yon">${{ 1: "▲ ", "-1": "▼ ", 0: "" }[totalYon(x)]}${yuzde(totalDegisim(x), 1, true)}</span></div>`).join("")}
     <p class="ikincil kucuk">Son 24 saate göre, sonrasını göstermez. CoinGecko, ${tazelik(dominans.zaman, simdi()).metin}.</p></section>`;
 }
 async function dominansTazele(enAz = 10 * 60000) { // alınamazsa eskisi süresi dolana kadar kalır, liste bundan etkilenmez
@@ -105,9 +106,11 @@ function nasilSayfasi() {
     <p><b>🚀 işareti:</b> 28 göstergenin en az ${kaci(GUCLU)} yükseliş gösteriyor, yani coin şu an güçlü. Yükseleceği anlamına gelmez: geçmişte böyle 100 coinin ${n100(tablo.guclu[4].oran)} 4 saat sonra, ${n100(tablo.guclu[10].oran)} 10 saat sonra yükselmiş. Bütün coinlerde bu sayı ${Math.round(tablo.guclu[4].herZaman * 100)} ve ${Math.round(tablo.guclu[10].herZaman * 100)}.</p></section>
   <section class="bolum yazi"><h2>Oklar ne kadar tutuyor</h2><p>${tutma()}</p><table class="tablo"><thead><tr><th scope="col">100 okun kaçı tutmuş</th>${SURELER.map((h) => `<th scope="col">${h} saat</th>`).join("")}</tr></thead><tbody>${[["▲ Yükseliş", "yukselis"], ["▼ Düşüş", "dusus"]].map(([ad, k]) => `<tr><td>${ad}</td>${SURELER.map((h) => `<td class="rakam">${Math.round(u[h][k].oran * 100)}</td>`).join("")}</tr>`).join("")}</tbody></table></section>
   <section class="bolum yazi"><h2>Beklenen fiyat</h2><p>Coinin son günlerde ne kadar oynadığına bakarak hesaplanır. 100 seferin 80'inde fiyat süre sonunda bu aralıkta kalmış, 20'sinde dışına çıkmış.</p></section>
-  <section class="bolum yazi"><h2>Dominans</h2><p><b>Dolar dominansı:</b> USDT'nin bütün kripto piyasası içindeki payı.</p><p><b>BTC dominansı:</b> BTC'nin payı. Her site piyasayı biraz farklı topladığı için sayılar başka yerde az farklı çıkabilir.</p>
-    <table class="tablo"><thead><tr><th scope="col">Son 24 saatte</th><th scope="col">100 coinin kaçı</th></tr></thead><tbody>${[["Dolar dominansı yükselirken düşen", "usdtArtarkenDusen"], ["Dolar dominansı düşerken yükselen", "usdtDuserkenYukselen"], ["BTC dominansı yükselirken BTC'den kötü giden", "btcArtarkenKotu"], ["BTC dominansı düşerken BTC'den iyi giden", "btcDuserkenIyi"]].map(([ad, k]) => `<tr><td>${ad}</td><td class="rakam">${Math.round(tablo.dominans[k].oran * 100)}</td></tr>`).join("")}</tbody></table>
-    <p class="not-ust">Dominans olanı anlatır, olacağı göstermez. Coinler düşünce doların payı kendiliğinden büyür. Dolar dominansı yükseldikten sonraki 4 saatte 100 coinin ${n100(tablo.dominans.usdtArttiktanSonraDusen4.oran)}, 10 saatte ${n100(tablo.dominans.usdtArttiktanSonraDusen10.oran)} düşmüş, yani yazı tura gibi.</p></section>
+  <section class="bolum yazi"><h2>Ne zaman yenilenir</h2><p>Göstergeler ve listedeki fiyatlar saatte bir değişir, çünkü her saatin kapanış fiyatıyla hesaplanır. Saat 12.50'de Yenile'ye bassan da 12.00 hesabını görürsün, yenisi 13.00'ten hemen sonra gelir. Sayfa açıksa kendiliğinden yenilenir.</p><p>Dominans ve TOTAL daha sık yenilenir, hangi saate ait olduğu altında yazar.</p></section>
+  <section class="bolum yazi"><h2>Dominans ve TOTAL</h2><p><b>Dolar dominansı:</b> USDT'nin bütün kripto piyasası içindeki payı.</p><p><b>BTC dominansı:</b> BTC'nin payı. Her site piyasayı biraz farklı topladığı için sayılar başka yerde az farklı çıkabilir.</p>
+    <p><b>TOTAL2:</b> BTC dışındaki bütün coinlerin toplam değeri. <b>TOTAL3:</b> BTC ve ETH dışındakilerin. İkisinde de USDT gibi dolar coinleri var.</p>
+    <table class="tablo"><thead><tr><th scope="col">Son 24 saatte</th><th scope="col">100 coinin kaçı</th></tr></thead><tbody>${[["Dolar dominansı yükselirken düşen", "usdtArtarkenDusen"], ["Dolar dominansı düşerken yükselen", "usdtDuserkenYukselen"], ["BTC dominansı yükselirken BTC'den kötü giden", "btcArtarkenKotu"], ["BTC dominansı düşerken BTC'den iyi giden", "btcDuserkenIyi"], ["TOTAL2 yükselirken yükselen", "total2ArtarkenYukselen"], ["TOTAL2 düşerken düşen", "total2DuserkenDusen"], ["TOTAL3 yükselirken yükselen", "total3ArtarkenYukselen"], ["TOTAL3 düşerken düşen", "total3DuserkenDusen"]].map(([ad, k]) => `<tr><td>${ad}</td><td class="rakam">${Math.round(tablo.dominans[k].oran * 100)}</td></tr>`).join("")}</tbody></table>
+    <p class="not-ust">Bunlar olanı anlatır, olacağı göstermez. Coinler düşünce doların payı kendiliğinden büyür. Dolar dominansı yükseldikten sonraki 4 saatte 100 coinin ${n100(tablo.dominans.usdtArttiktanSonraDusen4.oran)}, 10 saatte ${n100(tablo.dominans.usdtArttiktanSonraDusen10.oran)} düşmüş, yani yazı tura gibi. TOTAL2 yükseldikten sonraki 4 saatte 100 coinin ${n100(tablo.dominans.total2ArttiktanSonraYukselen4.oran)}, TOTAL3 yükseldikten sonra ${n100(tablo.dominans.total3ArttiktanSonraYukselen4.oran)} yükselmiş.</p></section>
   <section class="bolum yazi"><h2>Nereden geliyor</h2><p>${tablo.coin} coinin ${t(tablo.veriBas)} ile ${t(tablo.veriSon)} arasındaki saatlik Binance vadeli fiyatlarından ölçüldü.</p><p>Geçmişte olan, gelecekte olacağın garantisi değildir. Uygulama işlem açmaz, yatırım tavsiyesi vermez.</p></section>`;
 }
 
@@ -134,7 +137,7 @@ async function ekBilgi(sembol) { // fonlama ve açık pozisyon yalnızca coin sa
 }
 sayfa.addEventListener("click", (e) => {
   const b = e.target.closest("[data-is]"); if (!b) return; const { is, deger } = b.dataset;
-  if (is === "yenile") { dominansTazele(60000); return void hesapla(); } if (is === "geri") return; if (is === "temizle") { const k = document.getElementById("ara"); k.value = ""; k.focus(); return void araDegisti(""); }
+  if (is === "yenile") { dominansTazele(60000); return void hesapla(true); } if (is === "geri") return; if (is === "temizle") { const k = document.getElementById("ara"); k.value = ""; k.focus(); return void araDegisti(""); }
   if (is === "yildiz") ayar.yildiz = ayar.yildiz.includes(deger) ? ayar.yildiz.filter((x) => x !== deger) : [...ayar.yildiz, deger]; else if (is === "ayrinti") ayar.ayrinti = !ayar.ayrinti; else ayar[is] = deger;
   depo.yaz("coinradar.ayar", JSON.stringify(ayar)); goster();
 });
@@ -146,15 +149,15 @@ sayfa.addEventListener("submit", (e) => { e.preventDefault(); document.activeEle
 for (const t of ["pointerdown", "pointermove"]) sayfa.addEventListener(t, (e) => { if (e.target.id !== "grafik" || (t === "pointermove" && e.pointerType === "mouse" && !e.buttons)) return; const s = seriAl(), i = s && bul(e.target, s, e.clientX - e.target.getBoundingClientRect().left); if (s && i !== secili) { secili = i; grafik(); } });
 addEventListener("hashchange", goster); let genislik = innerWidth; addEventListener("resize", () => { if (innerWidth !== genislik) { genislik = innerWidth; grafik(); } }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", grafik);
 
-async function hesapla() {
-  if (mesgul || !tablo) return; mesgul = true; biten = [0, COIN_SAYISI]; sonDeneme = Date.now(); goster();
+async function hesapla(elle = false) {
+  if (mesgul || !tablo) return; mesgul = true; enYeni = false; const once = sonuc?.saat; biten = [0, COIN_SAYISI]; sonDeneme = Date.now(); goster();
   try {
     let son = 0; const y = await tara({ api, ilerleme: (a, b) => { biten = [a, b]; if (sonYol === "" && Date.now() - son > 250) { son = Date.now(); const p = document.querySelector(".ilerle .dolu"), d = document.querySelector(".yenile"); if (p) p.setAttribute("width", `${Math.round((a / b) * 100)}%`); if (d) d.textContent = `${a} / ${b} coin`; } }, ilkHazir: (ilk) => { if (sonuc?.saat === ilk.saat && sonuc.coinler.some((c) => c.seri)) return; saatFarki = ilk.simdi - Date.now(); sonuc = ilk; hata = null; secili = null; ek.clear(); goster(); } });
     saatFarki = y.simdi - Date.now(); tekrar = y.saat === sonuc?.saat ? tekrar + 1 : 0; sonuc = y; hata = null; ek.clear(); secili = null;
     depo.yaz("coinradar.son", JSON.stringify({ ...y, coinler: y.coinler.map(({ seri, ...c }) => c) })); karne.kaydet(y, tablo);
     karne.tamamla((s, bas, son) => { const m = y.coinler.find((c) => c.sembol === s)?.seri?.m; return m && m.t[0] <= bas && m.t.at(-1) >= son ? m : api.mumlar(s, "1h", 499, { bas, simdi: simdi() }); }, simdi()).then(() => { if (sonYol === "karne") goster(); });
   } catch (e) { hata = HATA[e?.tur] ? e.tur : "ic"; if (hata === "ic") console.error(e); }
-  mesgul = false; goster();
+  enYeni = elle && !hata && sonuc?.saat === once; mesgul = false; goster();
 }
 const eskiMi = () => !!sonuc && tazelik(sonuc.saat, simdi()).eski;
 function kontrol() {
